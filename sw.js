@@ -3,11 +3,12 @@
  * 담는 것은 화면 파일뿐이고, state.json 은 담지 않는다(늘 새로 받아야 한다).
  * 담아둔 덕분에 인터넷이 없어도 앱이 열리고, app.js 가 마지막으로 받은 내용을 보여준다.
  */
-var CACHE = 'oil-shell-v1';
+var CACHE = 'oil-shell-v2';
 var SHELL = [
   './',
   'index.html',
   'app.css',
+  'purchase.js',
   'app.js',
   'manifest.webmanifest',
   'icon-192.png',

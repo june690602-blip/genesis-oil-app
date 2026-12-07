@@ -11,6 +11,7 @@
   var API = 'https://api.github.com/repos/' + REPO;
   var TOKEN_KEY = 'oil.token';
   var CACHE_KEY = 'oil.state';          // 마지막으로 읽은 state — 오프라인에서도 뭔가 보여준다
+  var PURCHASE_KEY = 'oil.purchase';    // 마지막으로 읽은 부품 자동구매 결과(purchase.json)
   var ZONE = 'Asia/Seoul';              // 서버(GitHub Actions)와 같은 날짜 기준을 쓴다
   var POLL_MS = 5000;
   var POLL_TRIES = 15;                  // 워크플로가 보통 40초쯤 걸린다
@@ -21,6 +22,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var state = null;
+  var purchase = null;                  // PC 의 parts_order 가 남긴 마지막 자동구매 결과, 없으면 null
   var mode = 'odometer';
 
   /* ---------- 날짜 ---------- */
@@ -130,6 +132,17 @@
     $('due').textContent = km(st.dueKm) + (st.dueDate ? ' 또는 ' + st.dueDate : '');
     $('avg').textContent = Math.round(state.odometer.daily_avg_km) + ' km/일';
 
+    // 예전 index.html(줄이 없음)과 새 app.js 가 섞여 열려도 나머지 화면은 그려지게 한다
+    var row = $('purchase-row');
+    var bought = window.OilPurchase ? window.OilPurchase.describe(purchase, item.last_change_km) : null;
+    if (row) {
+      row.hidden = !bought;
+      if (bought) {
+        $('purchase').textContent = bought.text;
+        $('purchase').className = bought.kind;
+      }
+    }
+
     var box = $('order-links');
     box.textContent = '';
     (item.order_links || []).forEach(function (l) {
@@ -184,7 +197,24 @@
     });
   }
 
+  // 아직 한 번도 안 샀으면 파일이 없다(404) — 줄을 감춘다. 다른 오류면 마지막으로 받은 결과를 그대로 둔다.
+  function loadPurchase() {
+    return api('/contents/purchase.json').then(function (file) {
+      purchase = JSON.parse(decodeContent(file.content));
+      try { localStorage.setItem(PURCHASE_KEY, JSON.stringify(purchase)); } catch (e) { /* 무시 */ }
+    }).catch(function (err) {
+      if (err.message === 'HTTP_404') {
+        purchase = null;
+        try { localStorage.removeItem(PURCHASE_KEY); } catch (e) { /* 무시 */ }
+      }
+    });
+  }
+
   function loadCached() {
+    try {
+      var bought = localStorage.getItem(PURCHASE_KEY);
+      if (bought) purchase = JSON.parse(bought);
+    } catch (e) { /* 깨진 캐시 — 무시 */ }
     try {
       var raw = localStorage.getItem(CACHE_KEY);
       if (raw) { state = JSON.parse(raw); return true; }
@@ -196,7 +226,7 @@
     var btn = $('refresh');
     btn.classList.add('spin');
     if (!quiet) say('불러오는 중…');
-    return loadState().then(function () {
+    return Promise.all([loadState(), loadPurchase()]).then(function () {
       render();
       if (!quiet) say('');
     }).catch(function (err) {

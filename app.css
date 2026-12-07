@@ -68,6 +68,9 @@ body {
 }
 .row dt { color: var(--dim); font-size: 14px; }
 .row dd { margin: 0; font-size: 15px; text-align: right; }
+.row dd.good { color: var(--ok); }
+.row dd.warn { color: var(--oil); }
+.row dd.bad { color: var(--late); }
 
 .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
 
