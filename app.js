@@ -264,7 +264,14 @@
       }
       // 손으로 넣을 때는 오타가 난다. 상한을 넓힌 대신, 추정과 크게 다르면 막지 않고 한 번 묻는다.
       var gap = value - estimateKm(state.odometer, todayISO());
-      if (Math.abs(gap) > CONFIRM_GAP_KM &&
+      var farOff = Math.abs(gap) > CONFIRM_GAP_KM;
+      if (mode === 'oil-change' && window.OilChange) {
+        // 교체를 기록하면 알림이 멈추고 새 주기가 시작된다. 미리 넣어 둔 값이 한 번 눌러 그냥 가지 않게 늘 묻는다.
+        if (!window.confirm(window.OilChange.confirmText(
+              value, todayISO(), state.items[0].interval_km, farOff ? gap : null))) {
+          return;
+        }
+      } else if (farOff &&
           !window.confirm('예상 주행거리와 ' + km(Math.abs(gap)) + ' 차이 납니다.\n'
                           + km(value) + ' 이 계기판 숫자가 맞나요?')) {
         return;
@@ -336,17 +343,43 @@
     $('token-state').textContent = token() ? '토큰이 저장되어 있습니다.' : '토큰이 없습니다.';
     show('view-set');
   }
+  var HINT_CHANGE = '교체한 그때 계기판에 보이던 숫자입니다. 오늘 날짜로 기록됩니다.';
+  var prefillSeq = 0;   // 불러오는 사이 화면을 닫거나 다시 열면 늦게 온 값은 버린다
+
   function showInput(which) {
     mode = which;
     warn('');
     var change = which === 'oil-change';
     $('input-title').textContent = change ? '엔진오일 갈았어요' : '계기판 숫자 입력';
-    $('input-hint').textContent = change
-      ? '교체한 그때 계기판에 보이던 숫자입니다. 오늘 날짜로 기록됩니다.'
-      : '지금 계기판에 보이는 누적 주행거리입니다.';
+    $('input-hint').textContent = change ? HINT_CHANGE : '지금 계기판에 보이는 누적 주행거리입니다.';
+    $('submit').textContent = change ? '교체 기록' : '보내기';
     $('km').value = '';
     show('view-input');
-    $('km').focus();
+    if (change && window.OilChange) {
+      prefillChange();            // 값을 미리 넣으니 키보드를 띄우지 않는다 — 고칠 때만 칸을 누른다
+    } else {
+      $('km').focus();
+    }
+  }
+
+  // 교체 버튼: 저장소의 최신 state.json 을 다시 받아 지금 주행거리를 칸에 넣어 둔다.
+  // 못 받으면 마지막으로 받은 내용으로 넣고, 그것도 없으면 손으로 넣게 둔다.
+  function prefillChange() {
+    var seq = ++prefillSeq;
+    $('input-hint').textContent = '지금 주행거리를 불러오는 중…';
+    loadState().then(function () { render(); return true; }, function () { return false; })
+      .then(function (fresh) {
+        if (seq !== prefillSeq || mode !== 'oil-change' || $('view-input').hidden) return;
+        if (!state) { $('input-hint').textContent = HINT_CHANGE; return; }
+        var today = todayISO();
+        var p = window.OilChange.prefill(state.odometer, today, estimateKm(state.odometer, today));
+        if (!$('km').value) {               // 그사이 손으로 넣기 시작했으면 덮지 않는다
+          $('km').value = nf.format(p.km);
+          warn('');                          // 값이 오기 전에 눌러 뜬 '숫자를 넣어주세요'를 지운다
+        }
+        $('input-hint').textContent = p.hint;
+        if (!fresh) warn('최신 값을 불러오지 못해 마지막으로 받은 내용으로 넣었습니다.');
+      });
   }
 
   /* ---------- 시작 ---------- */
